@@ -1,29 +1,16 @@
 {
-  "name": "Despacho",
+  "name": "Despacho · Dirección Financiera",
   "short_name": "Despacho",
   "description": "Despacho de Dirección Financiera · CNG",
   "lang": "es",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#fbf3f5",
-  "theme_color": "#fbf3f5",
+  "background_color": "#fbf3f6",
+  "theme_color": "#fbf3f6",
   "icons": [
-    {
-      "src": "icon-192.png",
-      "sizes": "192x192",
-      "type": "image/png"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png"
-    },
-    {
-      "src": "icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
-    }
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ]
 }
