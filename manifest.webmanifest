@@ -1,13 +1,13 @@
 {
   "name": "Despacho",
   "short_name": "Despacho",
-  "description": "Despacho de Dirección Deportiva · CNG",
+  "description": "Despacho de Dirección Financiera · CNG",
   "lang": "es",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0A1220",
-  "theme_color": "#0A1220",
+  "background_color": "#fbf3f5",
+  "theme_color": "#fbf3f5",
   "icons": [
     {
       "src": "icon-192.png",
