@@ -1,4 +1,5 @@
-// Despacho de Dirección Financiera · cfo.js · P158b V0.2.1 (28/11/2026 · V0.2.1: escudo del CNG en el color de la titular, también en el icono)
+// Despacho de Dirección Financiera · cfo.js · P158b V0.2.2 (30/11/2026 · V0.2.2: todas las secciones plegables, plegadas por defecto; recuerda cuáles abre la titular)
+// V0.2.1 (28/11/2026): escudo del CNG en el color de la titular, también en el icono
 // App propia de la directora financiera del CNG. Cuatro pestañas: Hoy · Finanzas · Gestión · Centro (+ nota rápida por voz).
 // «Hoy» responde, por este orden: tu día → ¿cómo estamos de caja? → ¿qué nos deben? → ¿qué tengo que decidir? → ¿qué no estoy viendo?
 // → tu día a día (contratos, legal, plazos, me piden, espero respuesta) → lo que viene (15 días).
@@ -283,13 +284,71 @@
 
   function pintar() {
     const V = { Hoy: vHoy, Finanzas: vFinanzas, Gestion: vGestion, Centro: vCentro };
-    for (const k of Object.keys(V)) { const el = $('#v' + k); el.hidden = k !== S.vista; if (k === S.vista) { el.innerHTML = '<div class="wrapv" style="display:flex;flex-direction:column;gap:22px">' + V[k]() + '</div>'; } }
+    for (const k of Object.keys(V)) { const el = $('#v' + k); el.hidden = k !== S.vista; if (k === S.vista) { el.innerHTML = '<div class="wrapv" style="display:flex;flex-direction:column;gap:22px">' + V[k]() + '</div>';  plegables(el, k); } }
     document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-current', t.dataset.v === S.vista ? 'page' : 'false'));
     const ban = $('#banner');
     if (S.snapAt && !S.cargado) { ban.hidden = false; ban.textContent = 'Sin conexión: datos guardados de ' + new Intl.DateTimeFormat('es-ES', { timeZone: TZ, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(new Date(S.snapAt)) + '.'; }
     else if (S.errores.length) { ban.hidden = false; ban.textContent = 'No se pudo cargar: ' + S.errores.join(', ') + '.'; }
     else ban.hidden = true;
   }
+  // ---------- secciones plegables (V0.2.2) ----------
+  // Cada sección se ve plegada: solo su título y su recuento. Un toque la abre o la cierra; la app recuerda cuáles has dejado abiertas.
+  let abiertas = new Set();
+  try { abiertas = new Set(JSON.parse(localStorage.getItem('cfo.abiertas') || '[]')); } catch (e) {}
+  const guardarAbiertas = () => { try { localStorage.setItem('cfo.abiertas', JSON.stringify([...abiertas])); } catch (e) {} };
+  const flecha = '<svg class="flecha" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+  function plegables(cont, vista) {
+    const secs = [...cont.querySelectorAll('section.sec')];
+    secs.forEach((s, i) => {
+      let cab = s.firstElementChild;
+      if (!cab) return;
+      if (cab.tagName !== 'HEADER') { const h = document.createElement('header'); s.insertBefore(h, cab); h.appendChild(cab); h.appendChild(document.createElement('span')); cab = h; }
+      const tit = cab.firstElementChild, der = cab.children[1];
+      if (der && !der.textContent.trim()) {
+        const n = s.querySelectorAll('.card.lista > .row:not(.muted), .card.lista > * > .row:not(.muted), .card.q').length;
+        if (n) { der.className = 'lab'; der.textContent = String(n); }
+      }
+      const clave = vista + ':' + (tit ? tit.textContent.split(' · ')[0].trim() : String(i));
+      const id = 'pl-' + vista + '-' + i;
+      const cuerpo = document.createElement('div'); cuerpo.className = 'plcuerpo'; cuerpo.id = id;
+      [...s.children].filter((x) => x !== cab).forEach((x) => cuerpo.appendChild(x));
+      s.appendChild(cuerpo);
+      cab.classList.add('plcab'); cab.setAttribute('role', 'button'); cab.tabIndex = 0;
+      cab.setAttribute('aria-controls', id); cab.dataset.plegar = clave;
+      cab.insertAdjacentHTML('beforeend', flecha);
+      const abierta = abiertas.has(clave);
+      s.classList.toggle('plegada', !abierta); cab.setAttribute('aria-expanded', abierta ? 'true' : 'false');
+    });
+    if (secs.length > 1) {
+      const todas = secs.every((s) => !s.classList.contains('plegada'));
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'mas pltodo'; b.dataset.pltodo = todas ? 'cerrar' : 'abrir';
+      b.textContent = todas ? 'Plegar todo' : 'Desplegar todo';
+      secs[0].parentNode.insertBefore(b, secs[0]);
+    }
+  }
+  function alternar(cab) {
+    const s = cab.closest('section.sec'); const clave = cab.dataset.plegar;
+    const abrirla = s.classList.contains('plegada');
+    s.classList.toggle('plegada', !abrirla); cab.setAttribute('aria-expanded', abrirla ? 'true' : 'false');
+    if (abrirla) abiertas.add(clave); else abiertas.delete(clave);
+    guardarAbiertas();
+    const cont = s.parentNode, b = cont.querySelector(':scope > .pltodo');
+    if (b) { const todas = [...cont.querySelectorAll(':scope > section.sec')].every((x) => !x.classList.contains('plegada')); b.dataset.pltodo = todas ? 'cerrar' : 'abrir'; b.textContent = todas ? 'Plegar todo' : 'Desplegar todo'; }
+  }
+  function todas(b) {
+    const abrirlas = b.dataset.pltodo === 'abrir';
+    b.parentNode.querySelectorAll(':scope > section.sec > header.plcab').forEach((cab) => {
+      if (cab.closest('section.sec').classList.contains('plegada') === abrirlas) alternar(cab);
+    });
+  }
+  $('#appView').addEventListener('click', (e) => {
+    const cab = e.target.closest('[data-plegar]'); if (cab) { alternar(cab); return; }
+    const b = e.target.closest('[data-pltodo]'); if (b) todas(b);
+  });
+  $('#appView').addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const cab = e.target.closest('[data-plegar]'); if (cab && e.target === cab) { e.preventDefault(); alternar(cab); }
+  });
   function ir(v) { S.vista = v; try { localStorage.setItem('cfo.vista', v); } catch (e) {} pintar(); window.scrollTo(0, 0); }
   document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => ir(t.dataset.v)));
   $('#appView').addEventListener('click', (e) => {

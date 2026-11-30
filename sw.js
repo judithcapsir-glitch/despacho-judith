@@ -1,5 +1,5 @@
-// Despacho de Dirección Financiera · sw.js · P158b V0.2.1 · primero la red; sin conexión, la última copia guardada de la carcasa.
-const CACHE = 'despacho-cfo-v021';
+// Despacho de Dirección Financiera · sw.js · P158b V0.2.2 · primero la red; sin conexión, la última copia guardada de la carcasa.
+const CACHE = 'despacho-cfo-v022';
 const SHELL = ['./', './index.html', './config.js', './cfo.js', './vendor/supabase.js', './manifest.webmanifest', './escudo.png', './icon-192.png',
   './fonts/newsreader-latin-400-normal.woff2', './fonts/newsreader-latin-500-normal.woff2', './fonts/schibsted-grotesk-latin-400-normal.woff2',
   './fonts/schibsted-grotesk-latin-500-normal.woff2', './fonts/schibsted-grotesk-latin-600-normal.woff2', './fonts/ibm-plex-mono-latin-500-normal.woff2'];
