@@ -1,4 +1,6 @@
-// Despacho de Dirección Financiera · cfo.js · P164 V0.3.0 (30/11/2026 · V0.3.0: enlace al origen —correo, calendario o documento— en Hoy, Finanzas
+// Despacho de Dirección Financiera · cfo.js · P164 V0.3.1 (30/11/2026 · V0.3.1: en Hoy, tres bloques extra como en el Despacho de Dirección:
+//   Lo mío · Delegado (al equipo del CNG) · Espero respuesta (de fuera); «Tu día a día» se queda como está)
+// V0.3.0 (30/11/2026 · V0.3.0: enlace al origen —correo, calendario o documento— en Hoy, Finanzas
 //   y Gestión; Centro desglosado: ventas de hoy por familia, alquileres, hoy · ya dadas · quedan, próximos 7 días por unidad y buzón con porcentajes)
 // V0.2.3 P158e (30/11/2026 · V0.2.3: «Cerrar sesión» que borra la copia local; los contratos ya no se guardan en el dispositivo;
 //   la copia local caduca a las 72 h; otra cuenta en el dispositivo se desconecta y borra la copia; aviso en «Dictar»; «Tu día» y «Tus números» abiertos de inicio)
@@ -114,10 +116,14 @@
     const fecha = r.generado ? ymd(new Date(r.generado)) : null;
     return { d: r.datos, fecha, deHoy: fecha === ymd(), generado: r.generado };
   }
+  // V0.3.1 · Delegado = seguimiento dirigido a alguien del CNG (dominio @cngolf.es o @centronacionalgolf.com en «para»);
+  // cualquier otro seguimiento (asesor, banco, organismo o sin destinatario) es «Espero respuesta». Regla fija, sin IA.
+  const INTERNO = /@(cngolf\.es|centronacionalgolf\.com)\s*>?\s*$/i;
+  const esDelegado = (x) => x.tipo === 'seguimiento' && INTERNO.test(String(x.para || (x.extra && typeof x.extra === 'object' && x.extra.para) || '').trim());
   const abiertos = () => { const hoy = ymd(); return S.asuntos.filter((x) => x.estado === 'pendiente' && (!x.pospuesto_hasta || x.pospuesto_hasta <= hoy) && x.tipo !== 'idea'); };
   const CAT = { contrato: 'Contrato', legal: 'Legal', fiscal: 'Fiscal', proveedor: 'Proveedor', cierre: 'Cierre', banco: 'Banco', seguros: 'Seguros', rrhh: 'RRHH', otros: 'Otros' };
   function etiqueta(x) {
-    if (x.tipo === 'seguimiento') return { t: 'Espero respuesta' + (x.persona ? '' : ''), cls: 'espera' };
+    if (x.tipo === 'seguimiento') return { t: esDelegado(x) ? 'Delegado' : 'Espero respuesta', cls: 'espera' };
     const c = CAT[x.categoria] || null;
     if (x.tipo === 'vencimiento' || x.fecha_limite) return { t: 'Plazo' + (c ? ' · ' + c : ''), cls: '' };
     if (x.persona) return { t: 'Me piden' + (c ? ' · ' + c : ''), cls: '' };
@@ -215,7 +221,22 @@
   }
   const finDeMes = (s) => { const d = new Date(s.slice(0, 8) + '01T12:00:00Z'); d.setUTCMonth(d.getUTCMonth() + 1); d.setUTCDate(0); return d.toISOString().slice(0, 10); };
 
-  function vHoy() { return cabecera() + tuDia() + preguntas() + diaADia() + loQueViene(); }
+  // V0.3.1 · bloque de trabajo: lo vencido y lo de hoy arriba (orden por plazo y prioridad), 5 a la vista y el resto en Gestión.
+  function bloque(titulo, xs, vacio) {
+    const hoy = ymd(); const venc = xs.filter((x) => x.fecha_limite && x.fecha_limite < hoy).length; const deHoy = xs.filter((x) => x.fecha_limite === hoy).length;
+    const der = xs.length ? xs.length + (venc ? ' · ' + venc + (venc === 1 ? ' vencido' : ' vencidos') : '') + (deHoy ? ' · ' + deHoy + ' hoy' : '') : '';
+    const lista = xs.slice(0, 5).map(filaAsunto).join('') || '<div class="row muted">' + esc(vacio) + '</div>';
+    return '<section class="sec" aria-label="' + esc(titulo) + '"><header><span class="lab">' + esc(titulo) + '</span><span class="lab' + (venc ? ' neg' : '') + '">' + esc(der) + '</span></header><div class="card lista">' + lista + '</div>'
+      + (xs.length > 5 ? '<button type="button" class="mas" data-ir="Gestion">Ver los ' + xs.length + ' en Gestión</button>' : '') + '</section>';
+  }
+  function trabajo() {
+    const xs = abiertos().slice().sort(orden);
+    const seg = xs.filter((x) => x.tipo === 'seguimiento');
+    return bloque('Lo mío', xs.filter((x) => x.tipo !== 'seguimiento'), 'Nada tuyo pendiente.')
+      + bloque('Delegado', seg.filter(esDelegado), 'Nada delegado ahora.')
+      + bloque('Espero respuesta', seg.filter((x) => !esDelegado(x)), 'No esperas respuesta de nadie.');
+  }
+  function vHoy() { return cabecera() + tuDia() + preguntas() + trabajo() + diaADia() + loQueViene(); }
 
   function vFinanzas() {
     const f = fin();
