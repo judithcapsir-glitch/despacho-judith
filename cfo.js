@@ -1,4 +1,6 @@
-// Despacho de Dirección Financiera · cfo.js · P158b V0.2.2 (30/11/2026 · V0.2.2: todas las secciones plegables, plegadas por defecto; recuerda cuáles abre la titular)
+// Despacho de Dirección Financiera · cfo.js · P158e V0.2.3 (30/11/2026 · V0.2.3: «Cerrar sesión» que borra la copia local; los contratos ya no se guardan en el dispositivo;
+//   la copia local caduca a las 72 h; otra cuenta en el dispositivo se desconecta y borra la copia; aviso en «Dictar»; «Tu día» y «Tus números» abiertos de inicio)
+// V0.2.2 (30/11/2026, Judith): todas las secciones plegables, plegadas por defecto; recuerda cuáles abre la titular
 // V0.2.1 (28/11/2026): escudo del CNG en el color de la titular, también en el icono
 // App propia de la directora financiera del CNG. Cuatro pestañas: Hoy · Finanzas · Gestión · Centro (+ nota rápida por voz).
 // «Hoy» responde, por este orden: tu día → ¿cómo estamos de caja? → ¿qué nos deben? → ¿qué tengo que decidir? → ¿qué no estoy viendo?
@@ -46,8 +48,9 @@
   $('#lgPass').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#lgIn').click(); });
 
   // ---------- datos ----------
+  let sesionGen = 0; // V0.2.3: sube al cerrar sesión; una carga que siga en curso se descarta
   async function cargar() {
-    const hoy = ymd();
+    const hoy = ymd(); const g = sesionGen;
     const q = await Promise.all([
       sb.from('asuntos').select('*').eq('estado', 'pendiente').order('fecha_limite', { ascending: true, nullsFirst: false }).limit(500),
       sb.from('agenda').select('*').gte('dia', hoy).lte('dia', masDias(hoy, 15)).order('inicio', { ascending: true }).limit(500),
@@ -56,20 +59,29 @@
       sb.from('contratos').select('*').order('vencimiento', { ascending: true, nullsFirst: false }).limit(500),
       sb.from('libreta').select('id,texto,at,estado').order('at', { ascending: false }).limit(5),
     ]);
+    if (g !== sesionGen) return;
     S.errores = [];
-    const [a, g, c, n, k, l] = q;
+    const [a, ag, c, n, k, l] = q;
     if (a.error) S.errores.push('asuntos'); else S.asuntos = a.data || [];
-    if (g.error) S.errores.push('agenda'); else S.agenda = g.data || [];
+    if (ag.error) S.errores.push('agenda'); else S.agenda = ag.data || [];
     if (c.error) S.errores.push('escaparate'); else { S.club = {}; for (const r of c.data || []) S.club[r.id] = r; }
     if (!n.error) S.negocio = (n.data && n.data.datos) || null;
     if (k.error) { S.contratos = null; S.contratosError = k.error.message || 'no disponible'; } else { S.contratos = k.data || []; S.contratosError = null; }
     if (!l.error) S.libreta = l.data || [];
     S.cargado = true; S.cargadoAt = new Date().toISOString();
-    try { localStorage.setItem('cfo.snap', JSON.stringify({ at: S.cargadoAt, asuntos: S.asuntos, agenda: S.agenda, club: S.club, negocio: S.negocio, contratos: S.contratos })); } catch (e) {}
+    // V0.2.3: los contratos (importes, contrapartes) no se guardan en el dispositivo; solo se ven con conexión.
+    try { localStorage.setItem('cfo.snap', JSON.stringify({ at: S.cargadoAt, asuntos: S.asuntos, agenda: S.agenda, club: S.club, negocio: S.negocio })); } catch (e) {}
     pintar();
   }
+  const SNAP_MAX_MS = 72 * 3600e3;
+  function borrarCopia() { try { localStorage.removeItem('cfo.snap'); } catch (e) {} }
+  function vaciarDatos() { sesionGen++; Object.assign(S, { asuntos: [], agenda: [], contratos: null, contratosError: null, club: {}, negocio: null, libreta: [], cargado: false, errores: [], snapAt: null }); }
   function snapCargar() {
-    try { const j = JSON.parse(localStorage.getItem('cfo.snap') || 'null'); if (!j) return false; Object.assign(S, { asuntos: j.asuntos || [], agenda: j.agenda || [], club: j.club || {}, negocio: j.negocio || null, contratos: j.contratos || null, snapAt: j.at }); return true; } catch (e) { return false; }
+    try {
+      const j = JSON.parse(localStorage.getItem('cfo.snap') || 'null'); if (!j) return false;
+      if (!j.at || !(Date.now() - Date.parse(j.at) < SNAP_MAX_MS)) { borrarCopia(); return false; } // V0.2.3: caduca a las 72 h
+      Object.assign(S, { asuntos: j.asuntos || [], agenda: j.agenda || [], club: j.club || {}, negocio: j.negocio || null, contratos: null, snapAt: j.at }); return true;
+    } catch (e) { return false; }
   }
 
   // Finanzas del día (del 22 vía escaparate): devuelve { d, fecha, deHoy }
@@ -123,7 +135,7 @@
     const d = f.d; const c = d.caja || {}; const nd = d.nos_deben || {}; const fp = nd.facturado_pendiente || {};
     const viejo = f.deHoy ? '' : '<span class="pill flag">del ' + esc(dm(f.fecha)) + '</span>';
     // 1 · caja
-    const comp = c.comparacion ? (/((?:−|-)?\d+ % frente al [^(]+)/.exec(c.comparacion) || [])[1] : null;
+    const comp = c.comparacion ? (/((?:[−+-])?\d+ % frente al [^(]+)/.exec(c.comparacion) || [])[1] : null; // V0.2.3: conserva el «+»
     const q1 = enlace('Finanzas', '<h2>1 · ¿Cómo estamos de caja? ' + viejo + '</h2><div class="fila"><span class="muted" style="font-size:13px">Cobrado neto ayer</span><b class="big">' + E(c.cobrado_ayer) + '</b></div>'
       + '<span style="font-size:13px">' + (comp ? '<span class="' + (/^[−-]/.test(comp) ? 'neg' : '') + '">' + esc(comp.trim()) + '</span> · ' : '') + '7 días: <b class="num">' + E(c.cobrado_7d) + '</b> · mes: <b class="num">' + E(c.cobrado_mes) + '</b></span>'
       + '<span class="sub">Caja en bancos: ' + (c.caja_bancos != null ? '<b>' + E(c.caja_bancos) + '</b>' : 'no disponible hasta conectar Business Central') + '.</span>');
@@ -227,7 +239,7 @@
       + ((d.decidir || {}).ajustes_migracion ? '<div class="row"><span>Ajustes de la migración<span class="sub">' + esc(corta(d.decidir.ajustes_migracion, 220)) + '</span></span></div>' : '')
       + '<div class="row lab" style="font-size:11px">Tus tareas de cierre</div>' + (tareasCierre.map(filaAsunto).join('') || '<div class="row muted" style="font-size:13px">Ninguna marcada como «cierre».</div>') + '</div></section>';
     let contratos;
-    if (S.contratos === null) contratos = '<div class="card">Registro de contratos no disponible' + (S.contratosError ? ' (falta la tabla «contratos» en tu base)' : '') + '.</div>';
+    if (S.contratos === null) contratos = '<div class="card">' + (!S.cargado && S.snapAt ? 'Sin conexión: los contratos no se guardan en el dispositivo; se ven al volver la conexión.' : 'Registro de contratos no disponible' + (S.contratosError ? ' (falta la tabla «contratos» en tu base)' : '') + '.') + '</div>';
     else {
       const ks = S.contratos.filter((k) => k.estado !== 'finalizado').map((k) => ({ k, av: avisoContrato(k) })).sort((a, b) => (a.av || a.k.vencimiento || '9999').localeCompare(b.av || b.k.vencimiento || '9999'));
       contratos = '<div class="card lista">' + (ks.map(({ k, av }) => {
@@ -255,7 +267,8 @@
     const fuentes = '<section class="sec"><header><span class="lab">De dónde salen las cifras</span>' + (nv.cobertura != null ? '<span class="lab">cobertura ' + nv.cobertura + ' %</span>' : '') + '</header><div class="card lista">'
       + '<div class="row"><span>GolfManager · ventas, cobros, saldos</span>' + (f ? '<span class="pill ' + (f.deHoy ? 'ok' : 'flag') + '">' + esc(f.deHoy ? 'hoy ' + hora(f.generado) : dm(f.fecha)) + '</span>' : '<span class="pill gris">sin dato</span>') + '</div>'
       + fu.map((x) => '<div class="row"><span>' + esc(x.bloque) + '<span class="sub">' + esc(corta(x.contenido || '', 120)) + '</span></span><span class="pill ' + (/conectad|ok/i.test(x.estado) && !/sin|no /i.test(x.estado) ? 'ok' : 'crit') + '">' + esc(corta(x.estado || '', 40)) + '</span></div>').join('') + '</div></section>';
-    return cab + cierre + '<section class="sec"><header><span class="lab">Contratos · vencimientos y preavisos</span><span class="lab">' + (S.contratos ? S.contratos.length : '') + '</span></header>' + contratos + '</section>' + legal + noVes + resto + fuentes;
+    return cab + cierre + '<section class="sec"><header><span class="lab">Contratos · vencimientos y preavisos</span><span class="lab">' + (S.contratos ? S.contratos.length : '') + '</span></header>' + contratos + '</section>' + legal + noVes + resto + fuentes
+      + '<button type="button" class="mas" id="btnSalir">Cerrar sesión en este dispositivo</button>';
   }
 
   function vCentro() {
@@ -296,6 +309,8 @@
   let abiertas = new Set();
   try { abiertas = new Set(JSON.parse(localStorage.getItem('cfo.abiertas') || '[]')); } catch (e) {}
   const guardarAbiertas = () => { try { localStorage.setItem('cfo.abiertas', JSON.stringify([...abiertas])); } catch (e) {} };
+  // V0.2.3: «Tu día» y «Tus números» salen abiertos una vez; si después la titular los pliega, se respeta.
+  try { if (!localStorage.getItem('cfo.abiertas.v023')) { abiertas.add('Hoy:Tu día'); abiertas.add('Hoy:Tus números'); guardarAbiertas(); localStorage.setItem('cfo.abiertas.v023', '1'); } } catch (e) {}
   const flecha = '<svg class="flecha" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
   function plegables(cont, vista) {
     const secs = [...cont.querySelectorAll('section.sec')];
@@ -409,7 +424,9 @@
   let rec = null;
   function paraMic() { if (rec) { try { rec.stop(); } catch (e) {} rec = null; } }
   $('#btnNota').addEventListener('click', () => {
-    abrir('<h2>Nota rápida</h2><label>Lo que quieras anotar; tu asistente lo ordena después<textarea id="nT" maxlength="4000"></textarea></label><p class="estado" role="status"></p><div class="botones">'
+    abrir('<h2>Nota rápida</h2><label>Lo que quieras anotar; tu asistente lo ordena después<textarea id="nT" maxlength="4000"></textarea></label>'
+      + (SR ? '<p class="sub" style="margin:0">«Dictar» usa el reconocimiento de voz del navegador: en Chrome el audio se envía a Google. No dictes datos bancarios ni datos personales de otras personas.</p>' : '')
+      + '<p class="estado" role="status"></p><div class="botones">'
       + (SR ? '<button type="button" class="btn sec2" id="nMic" aria-pressed="false">Dictar</button>' : '') + '<button type="button" class="btn sec2" id="nX">Cerrar</button><button type="button" class="btn" id="nG">Guardar</button></div>');
     $('#nX').onclick = cerrar;
     if (SR) $('#nMic').onclick = () => {
@@ -435,12 +452,24 @@
   async function mostrar(session) {
     const ok = !!(session && session.user && String(session.user.email || '').toLowerCase() === EMAIL);
     $('#loginView').hidden = ok; $('#appView').hidden = !ok; $('#dock').hidden = !ok;
-    if (session && !ok) lgStatus('Este acceso es solo para ' + (CFG.titular_nombre_completo || NOMBRE || 'el titular') + '.', true);
+    if (session && !ok) {
+      lgStatus('Este acceso es solo para ' + (CFG.titular_nombre_completo || NOMBRE || 'el titular') + '.', true);
+      borrarCopia(); vaciarDatos(); try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {} // V0.2.3
+    }
     if (!ok) return;
     if (!S.cargado && snapCargar()) pintar();
     await cargar();
   }
-  sb.auth.onAuthStateChange((_e, session) => { mostrar(session); });
+  sb.auth.onAuthStateChange((ev, session) => { if (ev === 'SIGNED_OUT') { borrarCopia(); vaciarDatos(); } mostrar(session); });
+  // V0.2.3 · «Cerrar sesión»: solo este dispositivo (los demás siguen abiertos); borra la copia local y los datos en memoria.
+  async function salir() {
+    borrarCopia(); vaciarDatos(); cerrar();
+    try { await sb.auth.signOut({ scope: 'local' }); } catch (e) {}
+    $('#lgPass').value = ''; lgStatus('Sesión cerrada en este dispositivo.');
+    ['vHoy', 'vFinanzas', 'vGestion', 'vCentro'].forEach((id) => { $('#' + id).innerHTML = ''; });
+    mostrar(null);
+  }
+  $('#appView').addEventListener('click', (e) => { if (e.target.closest('#btnSalir')) salir(); });
   sb.auth.getSession().then(({ data }) => mostrar(data.session));
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && S.cargado) cargar(); });
   setInterval(() => { if (document.visibilityState === 'visible' && S.cargado) cargar(); }, 5 * 60e3);
